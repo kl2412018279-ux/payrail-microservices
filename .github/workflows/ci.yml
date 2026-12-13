@@ -8,11 +8,14 @@ on:
 
 jobs:
   build-and-test:
+    name: Build & Testcontainers Integration Suite
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Set up JDK 21
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
         uses: actions/setup-java@v4
         with:
           java-version: "21"
@@ -20,4 +23,4 @@ jobs:
           cache: "maven"
 
       - name: Run unit and Testcontainers integration tests
-        run: chmod +x mvnw && ./mvnw -B test
+        run: ./mvnw -B verify

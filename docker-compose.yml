@@ -45,6 +45,121 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  wallet-service:
+    build:
+      context: .
+      dockerfile: wallet-service/Dockerfile
+      args:
+        MAVEN_OPTS: ${MAVEN_OPTS:-}
+    container_name: payrail-wallet-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/wallet_db
+      SPRING_DATASOURCE_USERNAME: payrail
+      SPRING_DATASOURCE_PASSWORD: payrail_secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 8081"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  payment-orchestrator:
+    build:
+      context: .
+      dockerfile: payment-orchestrator/Dockerfile
+      args:
+        MAVEN_OPTS: ${MAVEN_OPTS:-}
+    container_name: payrail-payment-orchestrator
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payment_db
+      SPRING_DATASOURCE_USERNAME: payrail
+      SPRING_DATASOURCE_PASSWORD: payrail_secret
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PAYRAIL_WALLET_SERVICE_URL: http://wallet-service:8081
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      wallet-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 8082"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ledger-audit-service:
+    build:
+      context: .
+      dockerfile: ledger-audit-service/Dockerfile
+      args:
+        MAVEN_OPTS: ${MAVEN_OPTS:-}
+    container_name: payrail-ledger-audit-service
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ledger_db
+      SPRING_DATASOURCE_USERNAME: payrail
+      SPRING_DATASOURCE_PASSWORD: payrail_secret
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 8083"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+      args:
+        MAVEN_OPTS: ${MAVEN_OPTS:-}
+    container_name: payrail-api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      WALLET_SERVICE_URL: http://wallet-service:8081
+      PAYMENT_ORCHESTRATOR_URL: http://payment-orchestrator:8082
+      LEDGER_AUDIT_SERVICE_URL: http://ledger-audit-service:8083
+      PAYRAIL_JWT_SECRET: ${PAYRAIL_JWT_SECRET:-payrail-dev-jwt-secret-key-2026-minimum-32-bytes-long!}
+    depends_on:
+      redis:
+        condition: service_healthy
+      wallet-service:
+        condition: service_healthy
+      payment-orchestrator:
+        condition: service_healthy
+      ledger-audit-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
 volumes:
   postgres_data:
