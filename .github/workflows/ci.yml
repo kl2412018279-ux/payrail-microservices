@@ -20,4 +20,4 @@ jobs:
           cache: "maven"
 
       - name: Run unit and Testcontainers integration tests
-        run: ./mvnw -B test
+        run: chmod +x mvnw && ./mvnw -B test
