@@ -6,41 +6,37 @@ spring:
     name: api-gateway
   data:
     redis:
-      host: localhost
-      port: 6380
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6380}
   cloud:
     gateway:
+      default-filters:
+        - name: RequestRateLimiter
+          args:
+            redis-rate-limiter.replenishRate: 20
+            redis-rate-limiter.burstCapacity: 40
+            redis-rate-limiter.requestedTokens: 1
+            key-resolver: "#{@userOrIpKeyResolver}"
       routes:
         - id: wallet-service
-          uri: http://localhost:8081
+          uri: ${WALLET_SERVICE_URL:http://localhost:8081}
           predicates:
             - Path=/api/v1/wallets/**
-          filters:
-            - name: RequestRateLimiter
-              args:
-                redis-rate-limiter.replenishRate: 20
-                redis-rate-limiter.burstCapacity: 40
-                key-resolver: "#{@clientKeyResolver}"
         - id: payment-orchestrator
-          uri: http://localhost:8082
+          uri: ${PAYMENT_ORCHESTRATOR_URL:http://localhost:8082}
           predicates:
             - Path=/api/v1/payments/**
-          filters:
-            - name: RequestRateLimiter
-              args:
-                redis-rate-limiter.replenishRate: 15
-                redis-rate-limiter.burstCapacity: 30
-                key-resolver: "#{@clientKeyResolver}"
         - id: ledger-audit-service
-          uri: http://localhost:8083
+          uri: ${LEDGER_AUDIT_SERVICE_URL:http://localhost:8083}
           predicates:
             - Path=/api/v1/ledger/**
-          filters:
-            - name: RequestRateLimiter
-              args:
-                redis-rate-limiter.replenishRate: 20
-                redis-rate-limiter.burstCapacity: 40
-                key-resolver: "#{@clientKeyResolver}"
+
+payrail:
+  security:
+    jwt:
+      secret: ${PAYRAIL_JWT_SECRET:payrail-dev-jwt-secret-key-2026-minimum-32-bytes-long!}
+      issuer: ${PAYRAIL_JWT_ISSUER:payrail-gateway}
+      expiration-seconds: ${PAYRAIL_JWT_EXPIRATION_SECONDS:3600}
 
 management:
   endpoints:
